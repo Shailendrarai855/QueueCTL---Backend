@@ -1,0 +1,47 @@
+1762862608833:hello
+1762862629172:addJob
+1762862682799:hello
+1762862697754:addJob
+1762862754413:hello
+1762862793551:addJob --jobName "Process Queue"
+1762862907490:help
+1762862916505:add-job
+1762862941008:help
+1762862952160:add-job
+1762882995567:enqueue '{"command":"echo Hello World","attempts":0,"max_retries":3}'
+1762883250735:/queuectl.db
+1762883291417:enqueue '{"command":"echo Hello World again","attempts":0,"max_retries":3}'
+1762884214682:enqueue '{"command":"echo Hello World","attempts":0,"max_retries":3}'
+1762884614235:shell:> queuectl enqueue '{"id":"job1","command":"sleep 2"}'
+1762884678938:enqueue '{"command":"echo Hello World","attempts":0,"max_retries":3}'
+1762884695416:clear
+1762884765805:enqueue '{"command":"echo Hello World again","attempts":0,"max_retries":3}'
+1762885693406:help
+1762885698659:echo
+1762885724630:echo 'hello world'
+1762885727732:clear
+1762888158929:queuectl worker start --count 3
+1762889158795:enqueue '{"command":"echo Hello World Three","attempts":0,"max_retries":3}'
+1762889304448:queuectl worker start --count 2
+1762891268385:queuectl worker start --count 3
+1762891456016:queuectl worker start --count 2
+1762891675880:enqueue '{"command":"echo Hello World one","attempts":0,"maxRetries":3}'
+1762891681372:enqueue '{"command":"echo Hello World Two","attempts":0,"maxRetries":3}'
+1762891686656:enqueue '{"command":"echo Hello World Three","attempts":0,"maxRetries":3}'
+1762891693757:enqueue '{"command":"echo Hello World Four","attempts":0,"maxRetries":3}'
+1762891735826:queuectl worker start --count 3
+1762892104826:enqueue '{\n  "command": "cmd /c echo Hello Windows Job",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762892164873:enqueue '{\n  "command": "cmd /c echo Hello Job One",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762892406685:queuectl enqueue '{\n  "command": "cmd /c echo Hello Job One",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762892415613:queuectl enqueue '{\n  "command": "timeout /t 2",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762892424693:queuectl enqueue '{\n  "command": "cmd /c echo Start Job & timeout /t 1 & echo End Job",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762892434345:queuectl enqueue '{\n  "command": "cmd /c dir",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762892449000:queuectl enqueue '{\n  "command": "cmd /c echo Current Date & date /t & echo Current Time & time /t",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762892453844:help
+1762892503296:queuectl worker start --count 3
+1762893272595:queuectl enqueue '{\n  "command": "cmd /c echo Hello Job One",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762893289792:queuectl enqueue '{\n  "command": "timeout /t 2",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762893290866:queuectl enqueue '{\n  "command": "cmd /c echo Start Job & timeout /t 1 & echo End Job",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762893300768:queuectl enqueue '{\n  "command": "cmd /c dir",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762893309533:queuectl enqueue '{\n  "command": "cmd /c echo Current Date & date /t & echo Current Time & time /t",\n  "attempts": 0,\n  "maxRetries": 3\n}'
+1762893325308:queuectl worker start --count 3
