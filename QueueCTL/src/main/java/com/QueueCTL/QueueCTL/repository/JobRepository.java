@@ -16,4 +16,6 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
 
     List<Job> findByState(String pending);
+
+    long countByState(String pending);
 }

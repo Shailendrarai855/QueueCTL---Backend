@@ -7,14 +7,13 @@ public interface CommandService {
     String enqueueJob(String jobJson);
 
 
-
     Map<String, Object> getStatus();
 
     List<Map<String, Object>> listJobs(String state);
 
     List<Map<String, Object>> listDlqJobs();
 
-    String retryDlqJob(String jobId);
+    String retryDlqJob(Long jobId);
 
     String setConfig(String key, String value);
 

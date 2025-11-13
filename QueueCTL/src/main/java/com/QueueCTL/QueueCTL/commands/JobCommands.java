@@ -8,6 +8,9 @@ import org.springframework.shell.standard.ShellComponent;
 import org.springframework.shell.standard.ShellMethod;
 import org.springframework.shell.standard.ShellOption;
 
+import java.util.List;
+import java.util.Map;
+
 @ShellComponent
 @RequiredArgsConstructor
 public class JobCommands {
@@ -23,15 +26,34 @@ public class JobCommands {
 
     @ShellMethod(key = {"queuectl worker start"}, value = "Start one or more worker threads")
     public String startWorkers(@ShellOption(defaultValue = "1") int count) {
-        return workerService.startWorkers(count);
+         workerService.startWorkers(count);
+         return "Workers are working.";
     }
 
-    @ShellMethod(
-            key = {"queuectl worker stop"},
-            value = "Stop all workers gracefully"
-    )
+    @ShellMethod( key = {"queuectl worker stop"},  value = "Stop all workers gracefully")
     public String stopWorkers() {
-        return workerService.stopWorkers();
+         workerService.stopWorkers();
+         return "Ruk gya ky sb";
+    }
+
+    @ShellMethod(key = {"queuectl status"}, value = "Show status")
+    public Map<String, Object> getStatus(){
+        return commandService.getStatus();
+    }
+
+    @ShellMethod(key = "queuectl list --status ", value = "filter jobs by status")
+    public List<Map<String, Object>> listJobs(@ShellOption(help = "Job JSON data") String status){
+        return commandService.listJobs(status);
+    }
+
+    @ShellMethod(key = "queuectl dlq list", value = "Give the list of Dead jobs")
+    public List<Map<String, Object>> listDlqJobs(){
+        return commandService.listDlqJobs();
+    }
+
+    @ShellMethod(key = "queuectl dlq retry ", value = "Give the list of Dead jobs")
+    public String retryDlqJob(@ShellOption(help = "Job JSON data") Long jobId){
+        return commandService.retryDlqJob(jobId);
     }
 
 }

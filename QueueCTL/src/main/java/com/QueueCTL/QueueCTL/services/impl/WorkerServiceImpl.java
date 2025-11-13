@@ -1,11 +1,14 @@
 package com.QueueCTL.QueueCTL.services.impl;
 
+import com.QueueCTL.QueueCTL.config.QueueConfigStore;
 import com.QueueCTL.QueueCTL.entity.Job;
 import com.QueueCTL.QueueCTL.entity.JobQueueStore;
 import com.QueueCTL.QueueCTL.repository.JobRepository;
 import com.QueueCTL.QueueCTL.services.WorkerService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
@@ -14,72 +17,91 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class WorkerServiceImpl implements WorkerService {
 
     private final JobRepository jobRepository;
-    private final ExecutorService executorService = Executors.newCachedThreadPool();
+    private final QueueConfigStore queueConfigStore;
+
+    private final ExecutorService workerExecutor = Executors.newCachedThreadPool();
     private volatile boolean running = false;
 
-    private static final int BASE_BACKOFF = 2;
-
+    @Async
     @Override
-    public synchronized String startWorkers(int count) {
-        if (running) return "⚠️ Workers already running.";
-        running = true;
+    public synchronized void startWorkers(int count) {
+        if (running) {
+            log.warn("Workers are already running.");
+            return;
+        }
 
-        // Load pending jobs into queue at startup
+        running = true;
+        log.info("Starting {} worker(s)...", count);
+
+        // Load all pending jobs into in-memory queue
         List<Job> pendingJobs = jobRepository.findByState("PENDING");
         JobQueueStore.jobQueue.addAll(pendingJobs);
-        System.out.println("📥 Loaded " + pendingJobs.size() + " pending jobs into memory queue.");
+        log.info("Loaded {} pending jobs into memory queue.", pendingJobs.size());
 
         // Start worker threads
         for (int i = 1; i <= count; i++) {
             int workerId = i;
-            executorService.submit(() -> runWorker(workerId));
+            workerExecutor.submit(() -> runWorker(workerId));
         }
 
-        return "✅ Started " + count + " worker(s).";
+        // Start monitoring thread
+        workerExecutor.submit(this::monitorAndStop);
     }
 
-    @Override
-    public synchronized String stopWorkers() {
-        System.out.println("🛑 Stopping workers gracefully...");
-        running = false;
-
-        // Graceful shutdown — finish current jobs
-        executorService.shutdown();
+    private void monitorAndStop() {
         try {
-            if (!executorService.awaitTermination(30, TimeUnit.SECONDS)) {
-                System.out.println("⚠️ Forcing shutdown after timeout...");
-                executorService.shutdownNow();
+            while (running) {
+                boolean queueEmpty = JobQueueStore.jobQueue.isEmpty();
+                boolean dbEmpty = jobRepository.findByState("PENDING").isEmpty();
+
+                if (queueEmpty && dbEmpty) {
+                    log.info("All jobs processed. Shutting down workers...");
+                    stopWorkers();
+                    return;
+                }
+
+                Thread.sleep(2000);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            executorService.shutdownNow();
+            log.error("️Monitor interrupted: {}", e.getMessage());
+        }
+    }
+
+    @Override
+    public synchronized void stopWorkers() {
+        if (!running) {
+            log.warn("No workers are currently running.");
+            return;
         }
 
-        return "✅ All workers stopped gracefully.";
+        running = false;
+        log.info("Stopping workers gracefully...");
     }
 
     private void runWorker(int workerId) {
-        System.out.println("Worker-" + workerId + " started.");
+        log.info("Worker-{} started.", workerId);
 
         while (running) {
-            Job job = JobQueueStore.jobQueue.poll(); // take next job
+            Job job = JobQueueStore.jobQueue.poll();
+
             if (job == null) {
-                // Check if database has any pending jobs
                 List<Job> pendingJobs = jobRepository.findByState("PENDING");
                 if (pendingJobs.isEmpty()) {
-                    System.out.println("No pending jobs left. Worker-" + workerId + " stopping...");
-                    break; // exit loop gracefully
+                    log.info("No pending jobs left. Worker-{} stopping.", workerId);
+                    break;
                 } else {
-                    // load them into queue for retrying
                     JobQueueStore.jobQueue.addAll(pendingJobs);
-                    try { Thread.sleep(1000); } catch (InterruptedException ignored) {}
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException ignored) {}
                     continue;
                 }
             }
@@ -87,14 +109,12 @@ public class WorkerServiceImpl implements WorkerService {
             processJobTransactional(job, workerId);
         }
 
-        System.out.println("Worker-" + workerId + " stopped.");
+        log.info("Worker-{} stopped.", workerId);
     }
-
 
     @Transactional
     public void processJobTransactional(Job job, int workerId) {
-        // Update state to RUNNING
-        job.setState("RUNNING");
+        job.setState("PROCESSING");
         job.setUpdatedAt(LocalDateTime.now());
         jobRepository.save(job);
 
@@ -103,30 +123,30 @@ public class WorkerServiceImpl implements WorkerService {
 
     private void executeJob(Job job, int workerId) {
         try {
-            System.out.println("🚀 Worker-" + workerId + " executing: " + job.getCommand());
+            log.info("Worker-{} executing: {}", workerId, job.getCommand());
 
             Process process = Runtime.getRuntime().exec(job.getCommand());
             int exitCode = process.waitFor();
 
-            // Read command output (optional)
+            // Read command output
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    System.out.println("[Job " + job.getId() + " Output]: " + line);
+                    log.info("[Job {} Output]: {}", job.getId(), line);
                 }
             }
 
             if (exitCode == 0) {
                 job.setState("COMPLETED");
-                System.out.println("✅ Job " + job.getId() + " completed successfully (exitCode=" + exitCode + ")");
+                log.info("Job {} completed successfully.", job.getId());
             } else {
-                System.err.println("❌ Job " + job.getId() + " failed (exitCode=" + exitCode + ")");
+                log.error("Job {} failed with exitCode={}", job.getId(), exitCode);
                 handleFailure(job);
                 return;
             }
 
         } catch (Exception e) {
-            System.err.println("💥 Job " + job.getId() + " crashed: " + e.getMessage());
+            log.error("Job {} crashed: {}", job.getId(), e.getMessage());
             handleFailure(job);
             return;
         } finally {
@@ -135,31 +155,45 @@ public class WorkerServiceImpl implements WorkerService {
         }
     }
 
+
     private void handleFailure(Job job) {
+        int maxRetries = job.getMaxRetries();
+        int baseBackoff = queueConfigStore.getBaseBackoff();
+
+        // Increment attempt count
         job.setAttempts(job.getAttempts() + 1);
+        job.setUpdatedAt(LocalDateTime.now());
 
-        if (job.getAttempts() >= job.getMaxRetries()) {
-            job.setState("DLQ");
-            job.setUpdatedAt(LocalDateTime.now());
+        //Check if we've reached or exceeded max retries
+        if (job.getAttempts() >= maxRetries) {
+            job.setState("DEAD");
             jobRepository.save(job);
-            System.err.println("🚨 Job " + job.getId() + " moved to Dead Letter Queue.");
-        } else {
-            int delay = (int) Math.pow(BASE_BACKOFF, job.getAttempts());
-            job.setState("RETRYING");
-            jobRepository.save(job);
-
-            try {
-                System.out.println("⏳ Retrying job " + job.getId() + " after " + delay + "s...");
-                Thread.sleep(delay * 1000L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-
-            // Reset and requeue for next attempt
-            job.setState("PENDING");
-            jobRepository.save(job);
-            JobQueueStore.jobQueue.offer(job);
-            System.out.println("🔁 Requeued job " + job.getId() + " for retry.");
+            log.error("Job {} permanently failed after {} attempts. Moved to DLQ.", job.getId(), maxRetries);
+            return; // Stop here — no requeue
         }
+
+        // Otherwise, schedule a retry
+        long delay = (long) Math.pow(baseBackoff, job.getAttempts());
+        job.setState("FAILED");
+        jobRepository.save(job);
+
+        log.warn("Job {} failed (attempt {}/{}). Retrying after {} seconds...",
+                job.getId(), job.getAttempts(), maxRetries, delay);
+
+        try {
+            Thread.sleep(delay * 1000L);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
+        // Requeue for retry only if within retry limit
+        job.setState("PENDING");
+        jobRepository.save(job);
+        JobQueueStore.jobQueue.offer(job);
+
+        log.info("Job {} requeued for retry (attempt {}).", job.getId(), job.getAttempts());
     }
+
+
+
 }
