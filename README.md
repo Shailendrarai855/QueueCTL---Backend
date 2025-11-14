@@ -156,7 +156,7 @@ shell:> queuectl worker stop
 
 **Example Output:**
 ```
-Ruk gya ky sb
+Workers stopped.
 ```
 
 ### 4️⃣ Check System Status
