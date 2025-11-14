@@ -14,7 +14,7 @@ import lombok.Setter;
 @NoArgsConstructor
 public class QueueConfigStore {
     private int maxRetries = -1;
-    private int baseBackoff = 1000;
+    private int baseBackoff = 2;
 
 
 }

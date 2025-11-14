@@ -121,9 +121,10 @@ public class WorkerServiceImpl implements WorkerService {
         executeJob(job, workerId);
     }
 
+    @Transactional
     private void executeJob(Job job, int workerId) {
         try {
-            log.info("Worker-{} executing: {}", workerId, job.getCommand());
+            log.info("🚀 Worker-{} executing: {}", workerId, job.getCommand());
 
             Process process = Runtime.getRuntime().exec(job.getCommand());
             int exitCode = process.waitFor();
@@ -138,15 +139,15 @@ public class WorkerServiceImpl implements WorkerService {
 
             if (exitCode == 0) {
                 job.setState("COMPLETED");
-                log.info("Job {} completed successfully.", job.getId());
+                log.info("✅ Job {} completed successfully.", job.getId());
             } else {
-                log.error("Job {} failed with exitCode={}", job.getId(), exitCode);
+                log.error("❌ Job {} failed with exitCode={}", job.getId(), exitCode);
                 handleFailure(job);
                 return;
             }
 
         } catch (Exception e) {
-            log.error("Job {} crashed: {}", job.getId(), e.getMessage());
+            log.error("💥 Job {} crashed: {}", job.getId(), e.getMessage());
             handleFailure(job);
             return;
         } finally {
@@ -156,6 +157,7 @@ public class WorkerServiceImpl implements WorkerService {
     }
 
 
+    @Transactional
     private void handleFailure(Job job) {
         int maxRetries = job.getMaxRetries();
         int baseBackoff = queueConfigStore.getBaseBackoff();
@@ -164,20 +166,22 @@ public class WorkerServiceImpl implements WorkerService {
         job.setAttempts(job.getAttempts() + 1);
         job.setUpdatedAt(LocalDateTime.now());
 
-        //Check if we've reached or exceeded max retries
+        // 🧠 Check if we've reached or exceeded max retries
         if (job.getAttempts() >= maxRetries) {
             job.setState("DEAD");
             jobRepository.save(job);
-            log.error("Job {} permanently failed after {} attempts. Moved to DLQ.", job.getId(), maxRetries);
+            log.error("💀 Job {} permanently failed after {} attempts. Moved to DLQ.", job.getId(), maxRetries);
             return; // Stop here — no requeue
         }
 
-        // Otherwise, schedule a retry
-        long delay = (long) Math.pow(baseBackoff, job.getAttempts());
+        // ⚠️ Otherwise, schedule a retry
+//        long delay = (long) Math.pow(baseBackoff, job.getAttempts());
+        long delay = baseBackoff * (long) Math.pow(2, job.getAttempts() - 1);
+
         job.setState("FAILED");
         jobRepository.save(job);
 
-        log.warn("Job {} failed (attempt {}/{}). Retrying after {} seconds...",
+        log.warn("⏳ Job {} failed (attempt {}/{}). Retrying after {} seconds...",
                 job.getId(), job.getAttempts(), maxRetries, delay);
 
         try {
@@ -186,14 +190,12 @@ public class WorkerServiceImpl implements WorkerService {
             Thread.currentThread().interrupt();
         }
 
-        // Requeue for retry only if within retry limit
+        // 🔁 Requeue for retry only if within retry limit
         job.setState("PENDING");
         jobRepository.save(job);
         JobQueueStore.jobQueue.offer(job);
 
-        log.info("Job {} requeued for retry (attempt {}).", job.getId(), job.getAttempts());
+        log.info("🔁 Job {} requeued for retry (attempt {}).", job.getId(), job.getAttempts());
     }
-
-
 
 }

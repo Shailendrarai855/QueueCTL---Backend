@@ -5,11 +5,9 @@ import com.QueueCTL.QueueCTL.entity.Job;
 import com.QueueCTL.QueueCTL.entity.JobQueueStore;
 import com.QueueCTL.QueueCTL.repository.JobRepository;
 import com.QueueCTL.QueueCTL.services.CommandService;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.tomcat.util.threads.ThreadPoolExecutor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -153,27 +151,64 @@ public class CommandServiceImpl implements CommandService {
 
 
     @Override
-    public String setConfig(String key, String value) {
-        switch (key.toLowerCase()) {
+    public String retryAllDlqJobs() {
+        List<Job> deadJobs = jobRepository.findByState("DEAD");
 
-            case "max-retries" -> {
-                int retries = Integer.parseInt(value);
-                queueConfigStore.setMaxRetries(retries);
-                return "Updated config: max-retries = " + retries;
-            }
-            case "base-backoff" -> {
-                int backoff = Integer.parseInt(value);
-                queueConfigStore.setBaseBackoff(backoff);
-                return "Updated config: base-backoff = " + backoff;
-            }
-            default -> {
-                return "Unknown config key: " + key + ". Use 'max-retries' or 'base-backoff'.";
-            }
+        if (deadJobs.isEmpty()) {
+            return "No jobs found in DLQ.";
         }
+
+        int count = 0;
+        for (Job job : deadJobs) {
+            job.setAttempts(0);
+            job.setState("PENDING");
+            job.setUpdatedAt(LocalDateTime.now());
+            jobRepository.save(job);
+            JobQueueStore.jobQueue.offer(job);
+            count++;
+        }
+
+        log.info("Retried {} jobs from DLQ.", count);
+        return "Successfully retried " + count + " job(s) from DLQ.";
     }
 
     @Override
-    public Map<String, String> getConfig() {
-        return Map.of();
+    public String setConfig(String key, String value) {
+        try {
+            switch (key.toLowerCase()) {
+                case "max-retries" -> {
+                    int retries = Integer.parseInt(value);
+                    if (retries < 0) {
+                        return "Error: max-retries must be >= 0";
+                    }
+                    queueConfigStore.setMaxRetries(retries);
+                    log.info("Config updated: max-retries = {}", retries);
+                    return "✓ Updated config: max-retries = " + retries;
+                }
+                case "base-backoff" -> {
+                    int backoff = Integer.parseInt(value);
+                    if (backoff <= 0) {
+                        return "Error: base-backoff must be > 0";
+                    }
+                    queueConfigStore.setBaseBackoff(backoff);
+                    log.info("Config updated: base-backoff = {}", backoff);
+                    return "✓ Updated config: base-backoff = " + backoff;
+                }
+                default -> {
+                    return "Unknown config key: " + key + ". Use 'max-retries' or 'base-backoff'.";
+                }
+            }
+        } catch (NumberFormatException e) {
+            return "Error: Invalid number format for value: " + value;
+        }
     }
+
+//    @Override
+//    public Map<String, Object> getConfig() {
+//        Map<String, Object> config = new LinkedHashMap<>();
+//        config.put("max-retries", queueConfigStore.getMaxRetries());
+//        config.put("base-backoff", queueConfigStore.getBaseBackoff());
+//        log.info("Current config: {}", config);
+//        return config;
+//    }
 }

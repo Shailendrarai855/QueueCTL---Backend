@@ -33,7 +33,7 @@ public class JobCommands {
     @ShellMethod( key = {"queuectl worker stop"},  value = "Stop all workers gracefully")
     public String stopWorkers() {
          workerService.stopWorkers();
-         return "Ruk gya ky sb";
+         return "Workers stopped";
     }
 
     @ShellMethod(key = {"queuectl status"}, value = "Show status")
@@ -51,9 +51,26 @@ public class JobCommands {
         return commandService.listDlqJobs();
     }
 
-    @ShellMethod(key = "queuectl dlq retry ", value = "Give the list of Dead jobs")
-    public String retryDlqJob(@ShellOption(help = "Job JSON data") Long jobId){
+    @ShellMethod(key = "queuectl dlq retry ", value = "Retry a specific dead job")
+    public String retryDlqJob(@ShellOption(help = "Job ID") Long jobId){
         return commandService.retryDlqJob(jobId);
     }
+
+    @ShellMethod(key = "queuectl dlq retry-all", value = "Retry all dead jobs")
+    public String retryAllDlqJobs(){
+        return commandService.retryAllDlqJobs();
+    }
+
+    @ShellMethod(key = "queuectl config set", value = "Set configuration value")
+    public String setConfig(
+            @ShellOption(help = "Config key (max-retries or base-backoff)") String key,
+            @ShellOption(help = "Config value") String value){
+        return commandService.setConfig(key, value);
+    }
+
+//    @ShellMethod(key = "queuectl config get", value = "Get current configuration")
+//    public Map<String, Object> getConfig(){
+//        return commandService.getConfig();
+//    }
 
 }

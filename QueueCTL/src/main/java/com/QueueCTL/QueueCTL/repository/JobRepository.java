@@ -13,9 +13,11 @@ import java.util.List;
 @Repository
 public interface JobRepository extends JpaRepository<Job, Long> {
 
+    List<Job> findByState(String state);
 
+    long countByState(String state);
 
-    List<Job> findByState(String pending);
-
-    long countByState(String pending);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM Job j WHERE j.state = 'PENDING' ORDER BY j.createdAt ASC")
+    List<Job> findPendingJobsWithLock(Pageable pageable);
 }

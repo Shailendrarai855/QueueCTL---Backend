@@ -15,7 +15,9 @@ public interface CommandService {
 
     String retryDlqJob(Long jobId);
 
+    String retryAllDlqJobs();
+
     String setConfig(String key, String value);
 
-    Map<String, String> getConfig();
+//    Map<String, Object> getConfig();
 }
